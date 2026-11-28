@@ -4,7 +4,7 @@ This repository contains the datasets and scripts associated with a study evalua
 
 **Repository Contents**
 
-**data_seeds.xlsx**: Dataset containing morphological, physical, physiological, seedling growth, and germination **averages **measurements from four tree native species from TDF of Huila, Colombia.
+**data_seeds.xlsx**: Dataset containing morphological, physical, physiological, seedling growth, and germination **averages** measurements from four tree native species from TDF of Huila, Colombia.
 
 **Multivariate.rtf**: Python code used for multivariate statistical analyses.
 
