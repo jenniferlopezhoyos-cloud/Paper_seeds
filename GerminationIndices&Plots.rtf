@@ -1,0 +1,538 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2870
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\margl1440\margr1440\vieww28600\viewh14880\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 # PhD. Jennifer Lorena Lopez Hoyos\
+#Statistical Analysis and Germination indices & Plots\
+\
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+\cf0 #Descriptive\
+# 1. LOAD REQUIRED PACKAGES\
+library(readxl)\
+library(openxlsx)\
+\
+# 2. IMPORT DATA ------------------------------------------------\
+# Select data_seeds.xlsx, or replace file.choose() with a relative path.\
+file_path <- file.choose()\
+output_dir <- file.path(dirname(file_path), "descriptive_statistics")\
+dir.create(output_dir, showWarnings = FALSE)\
+\
+# Worksheet names and short labels for manuscript tables.\
+worksheets <- list(\
+  Morphological = c("FW", "FL", "FWI", "NSPF", "SW", "SL", "SWI"),\
+  Physical = c("Purity", "TSW", "MC"),\
+  Physiological = c("Germ", "MGT", "GR", "Z", "FG", "LG", "T50", "Viab"),\
+  Seedling = c("Germ", "PL", "Vig")\
+)\
+\
+# 3. CALCULATE SUMMARY STATISTICS -------------------------------\
+# Sample standard deviation (n-1); CV = 100 * SD / mean.\
+# Missing measurements are excluded separately for each variable.\
+# CV is NA when the mean is zero; SD is NA for fewer than two observations.\
+calculate_table <- function(sheet_name, variable_labels) \{\
+  data <- as.data.frame(read_excel(file_path, sheet = sheet_name))\
+  if (!all(c("Species", "Individual") %in% names(data))) \{\
+    stop("Missing Species or Individual column in: ", sheet_name)\
+  \}\
+\
+  traits <- names(data)[-(1:2)]\
+  traits <- traits[!is.na(traits) & nzchar(traits)]\
+  if (length(traits) != length(variable_labels)) \{\
+    stop("Unexpected number of trait columns in: ", sheet_name)\
+  \}\
+  names(data)[match(traits, names(data))] <- variable_labels\
+  data <- data[!is.na(data$Species) & nzchar(trimws(data$Species)), , drop = FALSE]\
+  species <- unique(data$Species)\
+\
+  result <- do.call(rbind, lapply(species, function(sp) \{\
+    subset <- data[data$Species == sp, variable_labels, drop = FALSE]\
+    values <- lapply(subset, function(x) suppressWarnings(as.numeric(x)))\
+    stats <- lapply(values, function(x) \{\
+      x <- x[is.finite(x)]\
+      if (!length(x)) return(rep(NA_real_, 5))\
+      avg <- mean(x)\
+      deviation <- if (length(x) > 1) sd(x) else NA_real_\
+      c(avg, min(x), max(x), deviation,\
+        if (avg == 0 || is.na(deviation)) NA_real_ else 100 * deviation / avg)\
+    \})\
+    result_sp <- data.frame(\
+      Species = rep(sp, 5),\
+      Statistic = c("Mean", "Min", "Max", "SD", "CV (%)"),\
+      check.names = FALSE\
+    )\
+    for (label in variable_labels) result_sp[[label]] <- stats[[label]]\
+    result_sp\
+  \}))\
+  rownames(result) <- NULL\
+  result\
+\}\
+\
+tables <- Map(calculate_table, names(worksheets), worksheets)\
+\
+# 4. EXPORT AND FORMAT THE EXCEL TABLES -------------------------\
+workbook <- createWorkbook()\
+header_style <- createStyle(textDecoration = "bold", halign = "center",\
+                            border = "bottom", borderStyle = "medium")\
+species_style <- createStyle(textDecoration = "italic", valign = "center",\
+                             halign = "center", wrapText = TRUE)\
+number_style <- createStyle(numFmt = "0.000", halign = "center")\
+cv_style <- createStyle(numFmt = "0.00", halign = "center")\
+separator_style <- createStyle(border = "bottom", borderStyle = "thin")\
+\
+for (sheet_name in names(tables)) \{\
+  tab <- tables[[sheet_name]]\
+  addWorksheet(workbook, sheet_name, gridLines = FALSE)\
+  writeData(workbook, sheet_name, tab, withFilter = FALSE)\
+  addStyle(workbook, sheet_name, header_style, rows = 1,\
+           cols = seq_len(ncol(tab)), gridExpand = TRUE)\
+\
+  for (first in seq(2, nrow(tab) + 1, by = 5)) \{\
+    last <- first + 4\
+    mergeCells(workbook, sheet_name, cols = 1, rows = first:last)\
+    addStyle(workbook, sheet_name, species_style, rows = first:last,\
+             cols = 1, gridExpand = TRUE)\
+    addStyle(workbook, sheet_name, separator_style, rows = last,\
+             cols = seq_len(ncol(tab)), gridExpand = TRUE, stack = TRUE)\
+  \}\
+\
+  addStyle(workbook, sheet_name, number_style,\
+           rows = 2:(nrow(tab) + 1), cols = 3:ncol(tab), gridExpand = TRUE)\
+  cv_rows <- which(tab$Statistic == "CV (%)") + 1\
+  addStyle(workbook, sheet_name, cv_style, rows = cv_rows,\
+           cols = 3:ncol(tab), gridExpand = TRUE, stack = TRUE)\
+  setColWidths(workbook, sheet_name, cols = 1, widths = 23)\
+  setColWidths(workbook, sheet_name, cols = 2, widths = 14)\
+  setColWidths(workbook, sheet_name, cols = 3:ncol(tab), widths = 13)\
+  freezePane(workbook, sheet_name, firstRow = TRUE)\
+\}\
+\
+output_file <- file.path(output_dir, "descriptive_statistics_tables.xlsx")\
+saveWorkbook(workbook, output_file, overwrite = TRUE)\
+message("Descriptive tables saved to: ", output_file)\
+\
+# Optional: inspect one summary in the RStudio console.\
+print(tables$Morphological, row.names = FALSE)\
+\
+\
+\
+# GERMINATION CURVES AND INDICES\
+\
+# 1. LOAD REQUIRED PACKAGES\
+library(readxl)\
+library(dplyr)\
+library(tidyr)\
+library(ggplot2)\
+library(writexl)\
+library(germinationmetrics)\
+\
+# 2. IMPORT EXCEL DATA\
+# Select the Excel file\
+file_path <- file.choose()\
+\
+# Import daily germination counts\
+data_seeds <- read_excel(\
+  file_path,\
+  sheet = "Curve Plotes",\
+  .name_repair = "minimal"\
+)\
+\
+View(data_seeds)\
+\
+# 3. DATA PREPARATION\
+# Remove unnamed columns\
+names(data_seeds) <- trimws(names(data_seeds))\
+\
+data_seeds <- data_seeds[\
+  , !is.na(names(data_seeds)) & names(data_seeds) != ""\
+]\
+\
+names(data_seeds)[1] <- "Days"\
+\
+# Extract total number of seeds per source\
+total_seeds <- data_seeds %>%\
+  filter(Days == "Total") %>%\
+  select(-Days) %>%\
+  pivot_longer(\
+    everything(),\
+    names_to = "Genotype",\
+    values_to = "Total_Seeds"\
+  ) %>%\
+  mutate(Total_Seeds = as.numeric(Total_Seeds))\
+\
+# Extract daily germination counts\
+daily_data <- data_seeds %>%\
+  filter(Days != "Total") %>%\
+  mutate(Days = as.integer(Days)) %>%\
+  pivot_longer(\
+    -Days,\
+    names_to = "Genotype",\
+    values_to = "Daily_Count"\
+  ) %>%\
+  mutate(Daily_Count = as.numeric(Daily_Count))\
+\
+# Assign species names\
+species_names <- c(\
+  MT = "Maclura tinctoria",\
+  CA = "Cordia alliodora",\
+  TC = "Triplaris cumingiana",\
+  PLI = "Platysmicium pinnatum"\
+)\
+\
+germination_data <- daily_data %>%\
+  mutate(\
+    Species_Code = sub("[0-9].*$", "", Genotype),\
+    Species = unname(species_names[Species_Code])\
+  ) %>%\
+  left_join(total_seeds, by = "Genotype") %>%\
+  group_by(Species, Genotype) %>%\
+  arrange(Days, .by_group = TRUE) %>%\
+  mutate(\
+    Cumulative_Count = cumsum(replace_na(Daily_Count, 0)),\
+    Cumulative_Percent = 100 * Cumulative_Count / Total_Seeds,\
+    Daily_Percent = 100 * Daily_Count / Total_Seeds\
+  ) %>%\
+  ungroup()\
+\
+# Validate the original counts\
+if (any(germination_data$Daily_Count < 0, na.rm = TRUE)) \{\
+  stop("Negative germination counts detected.")\
+\}\
+\
+if (any(\
+  germination_data$Cumulative_Count >\
+  germination_data$Total_Seeds,\
+  na.rm = TRUE\
+)) \{\
+  stop("Germinated seeds exceed total seeds.")\
+\}\
+\
+\
+# 4. OUTPUT DIRECTORY\
+\
+output_dir <- "germination_results"\
+dir.create(output_dir, showWarnings = FALSE)\
+\
+plot_theme <- theme_classic(base_size = 12) +\
+  theme(\
+    legend.position = "bottom",\
+    legend.title = element_blank(),\
+    strip.text = element_text(face = "italic")\
+  )\
+\
+# 5. GERMINATION CURVES\
+for (sp in unique(germination_data$Species)) \{\
+  species_data <- germination_data %>%\
+    filter(Species == sp, !is.na(Daily_Count))\
+  \
+  species_code <- unique(species_data$Species_Code)\
+  \
+  # Cumulative germination curves\
+  cumulative_plot <- ggplot(\
+    species_data,\
+    aes(\
+      x = Days,\
+      y = Cumulative_Percent,\
+      color = Genotype\
+    )\
+  ) +\
+    geom_line(linewidth = 0.9) +\
+    coord_cartesian(ylim = c(0, 100)) +\
+    labs(\
+      title = sp,\
+      x = "Days after sowing",\
+      y = "Cumulative germination (%)"\
+    ) +\
+    plot_theme\
+  \
+  # Daily germination curves\
+  daily_plot <- ggplot(\
+    species_data,\
+    aes(\
+      x = Days,\
+      y = Daily_Percent,\
+      color = Genotype\
+    )\
+  ) +\
+    geom_line(linewidth = 0.9) +\
+    labs(\
+      title = sp,\
+      x = "Days after sowing",\
+      y = "Daily germination (%)"\
+    ) +\
+    plot_theme\
+  \
+  ggsave(\
+    file.path(output_dir, paste0(species_code, "_cumulative.png")),\
+    cumulative_plot,\
+    width = 9,\
+    height = 5.5,\
+    dpi = 300\
+  )\
+  \
+  ggsave(\
+    file.path(output_dir, paste0(species_code, "_daily.png")),\
+    daily_plot,\
+    width = 9,\
+    height = 5.5,\
+    dpi = 300\
+  )\
+\}\
+\
+# 6. GERMINATIONMETRICS PACKAGE\
+# Retain observed days for each seed source\
+germination_wide <- germination_data %>%\
+  filter(!is.na(Daily_Count)) %>%\
+  select(Species, Genotype, Total_Seeds, Days, Daily_Count) %>%\
+  mutate(\
+    Day = sprintf("Day%02d", Days)\
+  ) %>%\
+  select(-Days) %>%\
+  pivot_wider(\
+    names_from = Day,\
+    values_from = Daily_Count,\
+    values_fill = 0\
+  )\
+\
+# Prepare output objects\
+germination_indices <- list()\
+germination_models <- list()\
+\
+\
+# 7. GERMINATION INDICES\
+\
+for (sp in unique(germination_wide$Species)) \{\
+  \
+  species_data <- germination_wide %>%\
+    filter(Species == sp) %>%\
+    select(-Species)\
+  \
+  day_cols <- grep(\
+    "^Day[0-9]+$",\
+    names(species_data),\
+    value = TRUE\
+  )\
+  \
+  # Retain day columns with observations for this species\
+  day_cols <- day_cols[\
+    colSums(!is.na(species_data[day_cols])) > 0\
+  ]\
+  \
+  day_cols <- day_cols[\
+    order(as.integer(sub("Day", "", day_cols)))\
+  ]\
+  \
+  species_data[day_cols] <- lapply(\
+    species_data[day_cols],\
+    function(x) replace_na(x, 0)\
+  )\
+  \
+  intervals <- as.integer(sub("Day", "", day_cols))\
+  \
+  # Calculate germination indices\
+  indices <- tryCatch(\
+    germination.indices(\
+      species_data,\
+      total.seeds.col = "Total_Seeds",\
+      counts.intervals.cols = day_cols,\
+      intervals = intervals,\
+      partial = TRUE,\
+      max.int = 5\
+    ),\
+    error = function(e) \{\
+      warning(paste(sp, conditionMessage(e)))\
+      NULL\
+    \}\
+  )\
+  \
+  if (!is.null(indices)) \{\
+    \
+    indices <- as.data.frame(indices)\
+    \
+    if (!"Genotype" %in% names(indices)) \{\
+      indices$Genotype <- species_data$Genotype\
+    \}\
+    \
+    indices$Species <- sp\
+    germination_indices[[sp]] <- indices\
+  \}\
+  \
+  \
+  # 8. FOUR-PARAMETER HILL FUNCTION\
+  model <- tryCatch(\
+    FourPHFfit.bulk(\
+      species_data,\
+      total.seeds.col = "Total_Seeds",\
+      counts.intervals.cols = day_cols,\
+      intervals = intervals,\
+      partial = TRUE,\
+      fix.y0 = TRUE,\
+      fix.a = TRUE,\
+      xp = c(10, 60),\
+      tmax = max(intervals) + 5,\
+      tries = 3,\
+      umax = 90,\
+      umin = 10\
+    ),\
+    error = function(e) \{\
+      warning(paste("Model fitting:", sp, conditionMessage(e)))\
+      NULL\
+    \}\
+  )\
+  \
+  if (is.null(model)) next\
+  \
+  germination_models[[sp]] <- model\
+  \
+  species_code <- sub("[0-9].*$", "", species_data$Genotype[1])\
+  \
+  # Fitted curves\
+  model_plot <- plot(model, group.col = "Genotype") +\
+    plot_theme\
+  \
+  # Fitted curves with observed points\
+  points_plot <- plot(\
+    model,\
+    group.col = "Genotype",\
+    show.points = TRUE\
+  ) + plot_theme\
+  \
+  # Rate of germination\
+  rate_plot <- plot(\
+    model,\
+    rog = TRUE,\
+    group.col = "Genotype"\
+  ) + plot_theme\
+  \
+  figures <- list(\
+    fitted = model_plot,\
+    observed = points_plot,\
+    rate = rate_plot\
+  )\
+  \
+  for (figure_name in names(figures)) \{\
+    \
+    ggsave(\
+      file.path(\
+        output_dir,\
+        paste0(species_code, "_", figure_name, ".png")\
+      ),\
+      figures[[figure_name]],\
+      width = 9,\
+      height = 5.5,\
+      dpi = 300\
+    )\
+  \}\
+  \
+  # Parameter annotations\
+  annotations <- c(\
+    T50 = "t50.germ",\
+    TMGR = "tmgr",\
+    Uniformity = "uniformity"\
+  )\
+  \
+  for (parameter in names(annotations)) \{\
+    \
+    tryCatch(\{\
+      \
+      parameter_plot <- plot(\
+        model,\
+        group.col = "Genotype",\
+        annotate = annotations[[parameter]]\
+      ) + plot_theme\
+      \
+      ggsave(\
+        file.path(\
+          output_dir,\
+          paste0(species_code, "_", parameter, ".png")\
+        ),\
+        parameter_plot,\
+        width = 9,\
+        height = 5.5,\
+        dpi = 300\
+      )\
+      \
+    \}, error = function(e) \{\
+      warning(paste(sp, parameter, conditionMessage(e)))\
+    \})\
+  \}\
+\}\
+\
+\
+\
+# 9. GERMINATION SYNCHRONY (Z)\
+\
+\
+synchrony_data <- germination_data %>%\
+  filter(!is.na(Daily_Count)) %>%\
+  group_by(Species, Genotype) %>%\
+  summarise(\
+    Germinated = sum(Daily_Count),\
+    Same_Day_Pairs = sum(\
+      Daily_Count * (Daily_Count - 1) / 2\
+    ),\
+    .groups = "drop"\
+  ) %>%\
+  mutate(\
+    Synchrony_Z = if_else(\
+      Germinated > 1,\
+      Same_Day_Pairs / (Germinated * (Germinated - 1) / 2),\
+      NA_real_\
+    )\
+  )\
+\
+synchrony_plot <- ggplot(\
+  synchrony_data,\
+  aes(\
+    x = reorder(Genotype, Synchrony_Z),\
+    y = Synchrony_Z,\
+    fill = Species\
+  )\
+) +\
+  geom_col(color = "black", linewidth = 0.2) +\
+  coord_flip() +\
+  facet_wrap(~Species, scales = "free_y") +\
+  labs(\
+    x = "Seed source",\
+    y = "Germination synchrony (Z)"\
+  ) +\
+  theme_classic(base_size = 12) +\
+  theme(legend.position = "none")\
+\
+ggsave(\
+  file.path(output_dir, "germination_synchrony.png"),\
+  synchrony_plot,\
+  width = 10,\
+  height = 9,\
+  dpi = 300\
+)\
+\
+\
+\
+# 10. EXPORT RESULTS\
+\
+\
+indices_table <- bind_rows(germination_indices)\
+\
+write_xlsx(\
+  list(\
+    Germination_Curves = germination_data,\
+    Germination_Indices = indices_table,\
+    Synchrony = synchrony_data\
+  ),\
+  file.path(output_dir, "germination_analysis.xlsx")\
+)\
+\
+saveRDS(\
+  germination_models,\
+  file.path(output_dir, "germination_models.rds")\
+)\
+\
+writeLines(\
+  capture.output(sessionInfo()),\
+  file.path(output_dir, "session_info.txt")\
+)\
+\
+}
