@@ -24,4 +24,4 @@ Principal Component Analysis (PCA): PCA biplots illustrating relationships betwe
 Measures of central tendency: mean, minimum, and maximum values. Also, measures of dispersion: standard deviation (SD) and coefficient of variation (CV).Also we have, the calculation of germination indices using the germinationmetrics package and visualization of cumulative germination and germination rate curves and the estimation of germination parameters, including mean germination time, T50, germination synchrony, and uniformity.
 
 
-Author: PhD. Jennifer Lorena López Hoyos
+**Author: PhD. Jennifer Lorena López Hoyos**
