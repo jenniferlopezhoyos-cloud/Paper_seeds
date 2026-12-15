@@ -1547,813 +1547,833 @@ print("Analysis completed successfully.")\
 \
 \cf2 \
 3. PHYSIOLOGICAL SEED TRAITS\cf0 \
-\
-# 1. LIBRARIES\
-# ============================================================\
-\
-import numpy as np\
-import pandas as pd\
-import matplotlib.pyplot as plt\
-\
-from matplotlib.patches import Ellipse\
-from sklearn.preprocessing import StandardScaler\
-from sklearn.decomposition import PCA\
-from pathlib import Path\
-\
-\
-# ============================================================\
-# 2. EXPERIMENTAL DATA\
-# ============================================================\
-\
-individuals = [\
-    "TC1", "TC2", "TC3", "TC4", "TC5",\
-    "TC6", "TC7", "TC8", "TC9", "TC10",\
-    "CA8", "CA18", "CA19", "CA14", "CA15",\
-    "CA12", "CA9", "CA10", "CA6", "CA5",\
-    "MT8", "MT9", "MT10", "MT12", "MT2",\
-    "MT4", "MT5", "MT7", "MT14", "MT18",\
-    "PLI3", "PLI4", "PLI14"\
-]\
-\
-data = \{\
-    "Germination": [\
-        64, 38, 42, 30, 82, 5.5, 2, 3, 1.5, 61.5,\
-        11.5, 37, 19.5, 69.5, 24, 83.5, 15.25,\
-        9.5, 4, 53.25, 63.5, 42.5, 9.5, 45,\
-        84.5, 85.5, 100, 74.5, 84.5, 89.5,\
-        2.38, 20.75, 5\
-    ],\
-\
-    "Mean germination time": [\
-        15.4, 15.5, 13.75, 18.97, 18.54,\
-        20.09, 23.75, 20.5, 19, 15.88,\
-        30.52, 23.01, 24.9, 25.56, 26.81,\
-        27.28, 25.67, 25.68, 22.88, 19.7,\
-        18.01, 21.31, 22.34, 13.12, 15.46,\
-        14.74, 14.55, 15.46, 18.88, 15.28,\
-        2, 10.91, 9\
-    ],\
-\
-    "Germination rate": [\
-        16.88, 9.9, 11.81, 6.47, 17.5,\
-        1.19, 0.42, 0.66, 0.37, 15.37,\
-        1.54, 6.57, 3.26, 11.27, 3.79,\
-        12.53, 2.68, 1.68, 0.75, 12.03,\
-        17.15, 8.96, 1.79, 15.39, 23.03,\
-        24.18, 28.44, 20.15, 18.22, 24.42,\
-        0.5, 1.04, 0.23\
-    ],\
-\
-    "Synchrony (Z)": [\
-        0.28, 0.22, 0.40, 0.23, 0.17,\
-        0.31, 0.29, 0.21, 0.47, 0.33,\
-        0.17, 0.11, 0.10, 0.09, 0.07,\
-        0.17, 0.24, 0.25, 0.07, 0.14,\
-        0.11, 0.07, 0.07, 0.13, 0.19,\
-        0.16, 0.18, 0.15, 0.14, 0.15,\
-        0, 0.16, 0\
-    ],\
-\
-    "Time to first germination": [\
-        13, 13, 13, 13, 13,\
-        13, 13, 13, 13, 13,\
-        22, 18, 18, 18, 18,\
-        18, 15, 15, 16, 14,\
-        9, 10, 14, 8, 12,\
-        11, 11, 11, 14, 11,\
-        2, 8, 8\
-    ],\
-\
-    "Time to last germination": [\
-        33, 37, 37, 36, 37,\
-        37, 36, 37, 31, 28,\
-        36, 39, 36, 39, 38,\
-        39, 39, 37, 36, 43,\
-        38, 39, 35, 30, 31,\
-        28, 32, 31, 30, 30,\
-        2, 17, 10\
-    ],\
-\
-    "T50": [\
-        14.48, 14.83, 14.56, 18.58, 18.37,\
-        19.38, 18, 18.25, 11.5, 15.84,\
-        29.75, 22.31, 23.13, 24.39, 24.63,\
-        28.05, 23.12, 27.31, 21.25, 15.85,\
-        20.18, 22.56, 21.92, 10.48, 13.42,\
-        13.24, 13.09, 13.64, 17.92, 13.51,\
-        2, 10, 9\
-    ],\
-\
-    "Seed viability": [\
-        86.67, 86.67, 100, 86.67, 100,\
-        86.67, 93.33, 93.33, 86.67, 100,\
-        100, 90, 90, 90, 90,\
-        90, 90, 90, 90, 100,\
-        80, 90, 90, 90, 90,\
-        90, 100, 70, 76.19, 90,\
-        10, 80, 10\
-    ]\
-\}\
-\
-df = pd.DataFrame(data, index=individuals)\
-df.index.name = "Individual"\
-\
-variables = list(data.keys())\
-\
-# Validate the experimental matrix\
-assert df.shape == (33, 8)\
-assert df.index.is_unique\
-assert not df.isna().any().any()\
-\
-\
-# ============================================================\
-# 3. SPECIES IDENTIFICATION\
-# ============================================================\
-\
-def identify_species(ind):\
-    if ind.startswith("TC"):\
-        return "Triplaris cumingiana"\
-    elif ind.startswith("CA"):\
-        return "Cordia alliodora"\
-    elif ind.startswith("MT"):\
-        return "Maclura tinctoria"\
-    elif ind.startswith("PLI"):\
-        return "Platymiscium pinnatum"\
-    return "Unknown"\
-\
-\
-species = pd.Series(\
-    [identify_species(i) for i in df.index],\
-    index=df.index,\
-    name="Species"\
-)\
-\
-\
-# ============================================================\
-# 4. DATA STANDARDIZATION AND PCA\
-# ============================================================\
-\
-scaler = StandardScaler()\
-X_scaled = scaler.fit_transform(df[variables])\
-\
-pca = PCA()\
-scores = pca.fit_transform(X_scaled)\
-\
-explained_var = pca.explained_variance_ratio_ * 100\
-\
-pc1_var = explained_var[0]\
-pc2_var = explained_var[1]\
-cumulative_var = pc1_var + pc2_var\
-\
-components = pd.DataFrame(\
-    pca.components_,\
-    columns=variables,\
-    index=[f"PC\{i+1\}" for i in range(len(variables))]\
-)\
-\
-coord = pd.DataFrame(\
-    scores[:, :2],\
-    columns=["PC1", "PC2"],\
-    index=df.index\
-)\
-\
-coord["Species"] = species\
-\
-\
-# ============================================================\
-# 5. VARIABLE CONTRIBUTIONS\
-# ============================================================\
-\
-contrib_PC1 = components.loc["PC1"]**2 * 100\
-contrib_PC2 = components.loc["PC2"]**2 * 100\
-\
-weight_pc1 = pc1_var / cumulative_var\
-weight_pc2 = pc2_var / cumulative_var\
-\
-combined_variables = (\
-    contrib_PC1 * weight_pc1\
-    + contrib_PC2 * weight_pc2\
-)\
-\
-var_contrib_df = pd.DataFrame(\{\
-    "Variable": variables,\
-    "PC1 (%)": contrib_PC1.values,\
-    "PC2 (%)": contrib_PC2.values,\
-    "Weighted combined (%)": combined_variables.values\
-\})\
-\
-\
-# ============================================================\
-# 6. INDIVIDUAL CONTRIBUTIONS\
-# ============================================================\
-\
-individual_pc1 = (\
-    100 * coord["PC1"]**2\
-    / np.sum(coord["PC1"]**2)\
-)\
-\
-individual_pc2 = (\
-    100 * coord["PC2"]**2\
-    / np.sum(coord["PC2"]**2)\
-)\
-\
-combined_individuals = (\
-    individual_pc1 * weight_pc1\
-    + individual_pc2 * weight_pc2\
-)\
-\
-ind_contrib_df = pd.DataFrame(\{\
-    "Individual": df.index,\
-    "Species": species.values,\
-    "PC1 (%)": individual_pc1.values,\
-    "PC2 (%)": individual_pc2.values,\
-    "Weighted combined (%)": combined_individuals.values\
-\})\
-\
-\
-# ============================================================\
-# 7. VISUAL SETTINGS\
-# ============================================================\
-\
-plt.rcParams.update(\{\
-    "font.family": "DejaVu Sans",\
-    "font.size": 10,\
-    "axes.labelsize": 11,\
-    "axes.titlesize": 12,\
-    "xtick.labelsize": 9,\
-    "ytick.labelsize": 9,\
-    "axes.grid": False,\
-    "axes.spines.top": False,\
-    "axes.spines.right": False,\
-    "pdf.fonttype": 42,\
-    "ps.fonttype": 42\
-\})\
-\
-palette = \{\
-    "Triplaris cumingiana": "#247C9B",\
-    "Cordia alliodora": "#C58A45",\
-    "Maclura tinctoria": "#438E73",\
-    "Platymiscium pinnatum": "#C75259"\
-\}\
-\
-italic_labels = \{\
-    sp: r"$\\it\{" + sp.replace(" ", r"\\ ") + "\}$"\
-    for sp in palette\
-\}\
-\
-short_labels = \{\
-    "Germination": "Germination",\
-    "Mean germination time": "Mean germination time",\
-    "Germination rate": "Germination rate",\
-    "Synchrony (Z)": "Synchrony (Z)",\
-    "Time to first germination": "First germination",\
-    "Time to last germination": "Last germination",\
-    "T50": r"$T_\{50\}$",\
-    "Seed viability": "Viability"\
-\}\
-\
-pc1_color = "#B8860B"\
-pc2_color = "#E8D78B"\
-combined_color = "#5B4B1A"\
-arrow_color = "#642B35"\
-\
-\
-# ============================================================\
-# 8. FUNCTION: DESCRIPTIVE DISPERSION ELLIPSES\
-# ============================================================\
-\
-def add_dispersion_ellipse(ax, x, y, color, n_std=1.0):\
-\
-    x = np.asarray(x, dtype=float)\
-    y = np.asarray(y, dtype=float)\
-\
-    if len(x) < 3:\
-        return\
-\
-    covariance = np.cov(np.vstack([x, y]))\
-\
-    eigenvalues, eigenvectors = np.linalg.eigh(\
-        covariance\
-    )\
-\
-    order = np.argsort(eigenvalues)[::-1]\
-\
-    eigenvalues = np.maximum(\
-        eigenvalues[order], 0\
-    )\
-\
-    eigenvectors = eigenvectors[:, order]\
-\
-    angle = np.degrees(\
-        np.arctan2(\
-            eigenvectors[1, 0],\
-            eigenvectors[0, 0]\
-        )\
-    )\
-\
-    width, height = (\
-        2 * n_std * np.sqrt(eigenvalues)\
-    )\
-\
-    ellipse = Ellipse(\
-        xy=(np.mean(x), np.mean(y)),\
-        width=width,\
-        height=height,\
-        angle=angle,\
-        facecolor=color,\
-        edgecolor=color,\
-        alpha=0.12,\
-        linewidth=1.2,\
-        zorder=1\
-    )\
-\
-    ax.add_patch(ellipse)\
-\
-\
-# ============================================================\
-# 9. CREATE MULTIPANEL FIGURE\
-# COMPACT HORIZONTAL LAYOUT\
-# ============================================================\
-\
-fig = plt.figure(figsize=(15.5, 8.5))\
-\
-# The following coordinates determine each panel position.\
-# [left, bottom, width, height]\
-#\
-# Panels B and C are moved closer to panel A.\
-# Their labels still have space on the left.\
-\
-ax1 = fig.add_axes([\
-    0.065, 0.17, 0.48, 0.77\
-])\
-\
-ax2 = fig.add_axes([\
-    0.675, 0.585, 0.295, 0.355\
-])\
-\
-ax3 = fig.add_axes([\
-    0.675, 0.170, 0.295, 0.355\
-])\
-\
-# Clean axes\
-for ax in [ax1, ax2, ax3]:\
-\
-    ax.grid(False)\
-    ax.set_facecolor("white")\
-\
-    ax.spines["top"].set_visible(False)\
-    ax.spines["right"].set_visible(False)\
-\
-    ax.spines["left"].set_linewidth(0.8)\
-    ax.spines["bottom"].set_linewidth(0.8)\
-\
-    ax.tick_params(\
-        axis="both",\
-        labelsize=9,\
-        width=0.8\
-    )\
-\
-\
-# ============================================================\
-# 10. PANEL A: PCA BIPLOT\
-# ============================================================\
-\
-for sp, color in palette.items():\
-\
-    subset = coord[\
-        coord["Species"] == sp\
-    ]\
-\
-    ax1.scatter(\
-        subset["PC1"],\
-        subset["PC2"],\
-        s=62,\
-        color=color,\
-        edgecolors="white",\
-        linewidths=0.7,\
-        label=italic_labels[sp],\
-        zorder=4\
-    )\
-\
-    add_dispersion_ellipse(\
-        ax1,\
-        subset["PC1"].values,\
-        subset["PC2"].values,\
-        color\
-    )\
-\
-\
-# ------------------------------------------------------------\
-# 10.1 VARIABLE ARROWS\
-# ------------------------------------------------------------\
-\
-arrow_scale = 2.4\
-\
-arrow_endpoints = \{\
-    var: (\
-        components.loc["PC1", var] * arrow_scale,\
-        components.loc["PC2", var] * arrow_scale\
-    )\
-    for var in variables\
-\}\
-\
-# Include arrow endpoints in axis limits\
-all_x = np.concatenate([\
-    coord["PC1"].to_numpy(),\
-    np.array([\
-        p[0] for p in arrow_endpoints.values()\
-    ])\
-])\
-\
-all_y = np.concatenate([\
-    coord["PC2"].to_numpy(),\
-    np.array([\
-        p[1] for p in arrow_endpoints.values()\
-    ])\
-])\
-\
-x_padding = max(0.7, np.ptp(all_x) * 0.18)\
-y_padding = max(0.7, np.ptp(all_y) * 0.18)\
-\
-ax1.set_xlim(\
-    all_x.min() - x_padding,\
-    all_x.max() + x_padding\
-)\
-\
-ax1.set_ylim(\
-    all_y.min() - y_padding,\
-    all_y.max() + y_padding\
-)\
-\
-\
-# ------------------------------------------------------------\
-# 10.2 SEPARATE VARIABLE LABELS\
-# ------------------------------------------------------------\
-\
-label_offsets = \{\
-    "Germination": (-26, -24),\
-    "Germination rate": (-26, 26),\
-    "Mean germination time": (16, -23),\
-    "Synchrony (Z)": (18, 13),\
-    "Time to first germination": (16, -10),\
-    "Time to last germination": (15, 22),\
-    "T50": (13, -34),\
-    "Seed viability": (12, 15)\
-\}\
-\
-for variable, (x_end, y_end) in arrow_endpoints.items():\
-\
-    # Arrow\
-    ax1.annotate(\
-        "",\
-        xy=(x_end, y_end),\
-        xytext=(0, 0),\
-        arrowprops=dict(\
-            arrowstyle="-|>",\
-            color=arrow_color,\
-            linewidth=1.8,\
-            mutation_scale=13\
-        ),\
-        zorder=6\
-    )\
-\
-    # Label\
-    dx, dy = label_offsets[variable]\
-\
-    ax1.annotate(\
-        short_labels[variable],\
-        xy=(x_end, y_end),\
-        xytext=(dx, dy),\
-        textcoords="offset points",\
-        ha="right" if dx < 0 else "left",\
-        va="bottom" if dy >= 0 else "top",\
-        fontsize=8.5,\
-        color=arrow_color,\
-        annotation_clip=False,\
-        zorder=7\
-    )\
-\
-\
-# ------------------------------------------------------------\
-# 10.3 INDIVIDUAL LABELS\
-# ------------------------------------------------------------\
-\
-distance_from_origin = np.sqrt(\
-    coord["PC1"]**2\
-    + coord["PC2"]**2\
-)\
-\
-selected_individuals = set(\
-    distance_from_origin.nlargest(10).index\
-)\
-\
-selected_individuals.update([\
-    "PLI3", "PLI4", "PLI14"\
-])\
-\
-for individual in df.index:\
-\
-    if individual not in selected_individuals:\
-        continue\
-\
-    ax1.annotate(\
-        individual,\
-        xy=(\
-            coord.loc[individual, "PC1"],\
-            coord.loc[individual, "PC2"]\
-        ),\
-        xytext=(5, 5),\
-        textcoords="offset points",\
-        fontsize=8,\
-        color="#333333",\
-        zorder=8\
-    )\
-\
-\
-# ------------------------------------------------------------\
-# 10.4 AXES AND SPECIES LEGEND\
-# ------------------------------------------------------------\
-\
-ax1.set_xlabel(\
-    f"PC1 (\{pc1_var:.2f\}%)"\
-)\
-\
-ax1.set_ylabel(\
-    f"PC2 (\{pc2_var:.2f\}%)"\
-)\
-\
-ax1.set_title(\
-    "A",\
-    loc="left",\
-    fontsize=16,\
-    fontweight="bold"\
-)\
-\
-ax1.legend(\
-    loc="upper center",\
-    bbox_to_anchor=(0.5, -0.095),\
-    ncol=2,\
-    frameon=False,\
-    fontsize=9,\
-    columnspacing=1.2,\
-    handletextpad=0.4\
-)\
-\
-\
-# ============================================================\
-# 11. PANEL B: VARIABLE CONTRIBUTIONS\
-# ============================================================\
-\
-var_plot = var_contrib_df.sort_values(\
-    "Weighted combined (%)",\
-    ascending=True\
-)\
-\
-y = np.arange(len(var_plot))\
-bar_h = 0.28\
-\
-ax2.barh(\
-    y - bar_h / 2,\
-    var_plot["PC1 (%)"],\
-    height=bar_h,\
-    color=pc1_color,\
-    label="PC1"\
-)\
-\
-ax2.barh(\
-    y + bar_h / 2,\
-    var_plot["PC2 (%)"],\
-    height=bar_h,\
-    color=pc2_color,\
-    label="PC2"\
-)\
-\
-ax2.scatter(\
-    var_plot["Weighted combined (%)"],\
-    y,\
-    marker="D",\
-    s=42,\
-    color=combined_color,\
-    label="Weighted combined",\
-    zorder=5\
-)\
-\
-ax2.set_yticks(y)\
-\
-ax2.set_yticklabels([\
-    short_labels[v]\
-    for v in var_plot["Variable"]\
-])\
-\
-ax2.set_xlabel("Contribution (%)")\
-ax2.set_ylabel("")\
-\
-ax2.set_title(\
-    "B",\
-    loc="left",\
-    fontsize=16,\
-    fontweight="bold"\
-)\
-\
-ax2.set_xlim(\
-    0,\
-    var_plot[[\
-        "PC1 (%)",\
-        "PC2 (%)",\
-        "Weighted combined (%)"\
-    ]].to_numpy().max() * 1.15\
-)\
-\
-ax2.legend(\
-    loc="upper center",\
-    bbox_to_anchor=(0.5, -0.21),\
-    ncol=3,\
-    frameon=False,\
-    fontsize=8,\
-    columnspacing=0.8,\
-    handletextpad=0.3\
-)\
-\
-\
-# ============================================================\
-# 12. PANEL C: INDIVIDUAL CONTRIBUTIONS\
-# ============================================================\
-\
-top_ind = (\
-    ind_contrib_df\
-    .nlargest(10, "Weighted combined (%)")\
-    .sort_values("Weighted combined (%)")\
-)\
-\
-y2 = np.arange(len(top_ind))\
-\
-ax3.barh(\
-    y2 - bar_h / 2,\
-    top_ind["PC1 (%)"],\
-    height=bar_h,\
-    color=pc1_color,\
-    label="PC1"\
-)\
-\
-ax3.barh(\
-    y2 + bar_h / 2,\
-    top_ind["PC2 (%)"],\
-    height=bar_h,\
-    color=pc2_color,\
-    label="PC2"\
-)\
-\
-ax3.scatter(\
-    top_ind["Weighted combined (%)"],\
-    y2,\
-    marker="D",\
-    s=42,\
-    color=combined_color,\
-    label="Weighted combined",\
-    zorder=5\
-)\
-\
-ax3.set_yticks(y2)\
-ax3.set_yticklabels(top_ind["Individual"])\
-\
-ax3.set_xlabel("Contribution (%)")\
-ax3.set_ylabel("")\
-\
-ax3.set_title(\
-    "C",\
-    loc="left",\
-    fontsize=16,\
-    fontweight="bold"\
-)\
-\
-ax3.set_xlim(\
-    0,\
-    top_ind[[\
-        "PC1 (%)",\
-        "PC2 (%)",\
-        "Weighted combined (%)"\
-    ]].to_numpy().max() * 1.15\
-)\
-\
-ax3.legend(\
-    loc="upper center",\
-    bbox_to_anchor=(0.5, -0.21),\
-    ncol=3,\
-    frameon=False,\
-    fontsize=8,\
-    columnspacing=0.8,\
-    handletextpad=0.3\
-)\
-\
-\
-# ============================================================\
-# 13. SAVE FIGURES\
-# ============================================================\
-\
-output_dir = Path("PCA_physiological_compact")\
-output_dir.mkdir(exist_ok=True)\
-\
-fig.savefig(\
-    output_dir / "PCA_physiological_compact.png",\
-    dpi=300,\
-    bbox_inches="tight",\
-    facecolor="white"\
-)\
-\
-fig.savefig(\
-    output_dir / "PCA_physiological_compact.tiff",\
-    dpi=600,\
-    bbox_inches="tight",\
-    facecolor="white"\
-)\
-\
-fig.savefig(\
-    output_dir / "PCA_physiological_compact.pdf",\
-    bbox_inches="tight",\
-    facecolor="white"\
-)\
-\
-plt.show()\
-\
-\
-# ============================================================\
-# 14. EXPORT TABLES\
-# ============================================================\
-\
-var_contrib_df.to_csv(\
-    output_dir / "Variable_contributions.csv",\
-    index=False\
-)\
-\
-ind_contrib_df.to_csv(\
-    output_dir / "Individual_contributions.csv",\
-    index=False\
-)\
-\
-coord.to_csv(\
-    output_dir / "PCA_scores.csv"\
-)\
-\
-df.to_csv(\
-    output_dir / "Physiological_data.csv"\
-)\
-\
-\
-# ============================================================\
-# 15. PRINT RESULTS\
-# ============================================================\
-\
-print("\\n" + "=" * 60)\
-print("PCA OF PHYSIOLOGICAL SEED TRAITS")\
-print("=" * 60)\
-\
-print(f"PC1: \{pc1_var:.2f\}%")\
-print(f"PC2: \{pc2_var:.2f\}%")\
-print(f"Cumulative PC1 + PC2: \{cumulative_var:.2f\}%")\
-\
-print("\\nVARIABLE CONTRIBUTIONS")\
-print("-" * 60)\
-\
-print(\
-    var_contrib_df\
-    .round(2)\
-    .to_string(index=False)\
-)\
-\
-print("\\nINDIVIDUAL CONTRIBUTIONS")\
-print("-" * 60)\
-\
-print(\
-    ind_contrib_df\
-    .sort_values(\
-        "Weighted combined (%)",\
-        ascending=False\
-    )\
-    .round(2)\
-    .to_string(index=False)\
-)\
-\
-print("\\nFiles saved in:", output_dir.resolve())\
-print("Analysis completed successfully.")\
-\
-\
-\cf2 4. \cf3 SEEDLING GROWTH AND VIGOR TRAITS\cf2 \
-# PRINCIPAL COMPONENT ANALYSIS (PCA)\
-\cf0 \
-#\
-# Four species | 32 individuals | 9 variables\
-#\
-# IMPORTANT:\
-# All original variables are preserved.\
-# "Seedling mortality" -> "Mortality"\
-# "Seedling vigor index" -> "Vigor index"\
-#\
-# Dark blue arrows | No grids | Three panels\
-# Complete code for Jupyter Notebook\
-# ============================================================\
-\
-# If necessary:\
-# %pip install numpy pandas matplotlib scikit-learn\
+# 1. LIBRARIES
+# ============================================================
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from matplotlib.patches import Ellipse
+from sklearn.preprocessing import StandardScaler
+from sklearn.decomposition import PCA
+from pathlib import Path
+
+
+# ============================================================
+# 2. EXPERIMENTAL DATA
+# ============================================================
+
+individuals = [
+    "TC1", "TC2", "TC3", "TC4", "TC5",
+    "TC6", "TC7", "TC8", "TC9", "TC10",
+    "CA8", "CA18", "CA19", "CA14", "CA15",
+    "CA12", "CA9", "CA10", "CA6", "CA5",
+    "MT8", "MT9", "MT10", "MT12", "MT2",
+    "MT4", "MT5", "MT7", "MT14", "MT18",
+    "PLI3", "PLI4", "PLI14"
+]
+
+# Main analysis uses the supplied values verbatim (including PLI3 zeros).
+# See section 16 for a complete-case sensitivity analysis.
+data = {
+    "Germination": [
+        64, 38, 42, 30, 82, 5.5, 2, 3, 1.5, 61.5,
+        11.5, 37, 19.5, 69.5, 24, 83.5, 15.25,
+        9.5, 4, 53.25, 63.5, 42.5, 9.5, 45,
+        84.5, 85.5, 100, 74.5, 84.5, 89.5,
+        2.38, 20.75, 5
+    ],
+
+    "Mean germination time": [
+        15.4, 15.5, 13.75, 18.97, 18.54,
+        20.09, 23.75, 20.5, 19, 15.88,
+        30.52, 23.01, 24.9, 25.56, 26.81,
+        27.28, 25.67, 25.68, 22.88, 19.7,
+        18.01, 21.31, 22.34, 13.12, 15.46,
+        14.74, 14.55, 15.46, 18.88, 15.28,
+        8, 11, 9
+    ],
+
+    "Germination rate": [
+        16.88, 9.9, 11.81, 6.47, 17.5,
+        1.19, 0.42, 0.66, 0.37, 15.37,
+        1.54, 6.57, 3.26, 11.27, 3.79,
+        12.53, 2.68, 1.68, 0.75, 12.03,
+        17.15, 8.96, 1.79, 15.39, 23.03,
+        24.18, 28.44, 20.15, 18.22, 24.42,
+        0.125, 1.0446, 0.225
+    ],
+
+    "Synchrony (Z)": [
+        0.28, 0.22, 0.40, 0.23, 0.17,
+        0.31, 0.29, 0.21, 0.47, 0.33,
+        0.17, 0.11, 0.10, 0.09, 0.07,
+        0.17, 0.24, 0.25, 0.07, 0.14,
+        0.11, 0.07, 0.07, 0.13, 0.19,
+        0.16, 0.18, 0.15, 0.14, 0.15,
+        0, 0.163, 0
+    ],
+
+    "Time to first germination": [
+        13, 13, 13, 13, 13,
+        13, 13, 13, 13, 13,
+        22, 18, 18, 18, 18,
+        18, 15, 15, 16, 14,
+        9, 10, 14, 8, 12,
+        11, 11, 11, 14, 11,
+        8, 8, 8
+    ],
+
+    "Time to last germination": [
+        33, 37, 37, 36, 37,
+        37, 36, 37, 31, 28,
+        36, 39, 36, 39, 38,
+        39, 39, 37, 36, 43,
+        38, 39, 35, 30, 31,
+        28, 32, 31, 30, 30,
+        8, 17, 10
+    ],
+
+    "T50": [
+        14.48, 14.83, 14.56, 18.58, 18.37,
+        19.38, 18, 18.25, 11.5, 15.84,
+        29.75, 22.31, 23.13, 24.39, 24.63,
+        28.05, 23.12, 27.31, 21.25, 15.85,
+        20.18, 22.56, 21.92, 10.48, 13.42,
+        13.24, 13.09, 13.64, 17.92, 13.51,
+        0, 10, 10
+    ],
+
+    "Seed viability": [
+        86.67, 86.67, 100, 86.67, 100,
+        86.67, 93.33, 93.33, 86.67, 100,
+        100, 90, 90, 90, 90,
+        90, 90, 90, 90, 100,
+        80, 90, 90, 90, 90,
+        90, 100, 70, 76.19, 90,
+        50, 80, 40
+    ]
+}
+
+df = pd.DataFrame(data, index=individuals)
+df.index.name = "Individual"
+
+variables = list(data.keys())
+
+# Validate the experimental matrix
+assert df.shape == (33, 8)
+assert df.index.is_unique
+assert not df.isna().any().any()
+
+
+# ============================================================
+# 3. SPECIES IDENTIFICATION
+# ============================================================
+
+def identify_species(ind):
+    if ind.startswith("TC"):
+        return "Triplaris cumingiana"
+    elif ind.startswith("CA"):
+        return "Cordia alliodora"
+    elif ind.startswith("MT"):
+        return "Maclura tinctoria"
+    elif ind.startswith("PLI"):
+        return "Platymiscium pinnatum"
+    return "Unknown"
+
+
+species = pd.Series(
+    [identify_species(i) for i in df.index],
+    index=df.index,
+    name="Species"
+)
+
+
+# ============================================================
+# 4. DATA STANDARDIZATION AND PCA
+# ============================================================
+
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(df[variables])
+
+pca = PCA()
+scores = pca.fit_transform(X_scaled)
+
+explained_var = pca.explained_variance_ratio_ * 100
+
+pc1_var = explained_var[0]
+pc2_var = explained_var[1]
+cumulative_var = pc1_var + pc2_var
+
+components = pd.DataFrame(
+    pca.components_,
+    columns=variables,
+    index=[f"PC{i+1}" for i in range(len(variables))]
+)
+
+coord = pd.DataFrame(
+    scores[:, :2],
+    columns=["PC1", "PC2"],
+    index=df.index
+)
+
+coord["Species"] = species
+
+
+# ============================================================
+# 5. VARIABLE CONTRIBUTIONS
+# ============================================================
+
+contrib_PC1 = components.loc["PC1"]**2 * 100
+contrib_PC2 = components.loc["PC2"]**2 * 100
+
+weight_pc1 = pc1_var / cumulative_var
+weight_pc2 = pc2_var / cumulative_var
+
+combined_variables = (
+    contrib_PC1 * weight_pc1
+    + contrib_PC2 * weight_pc2
+)
+
+var_contrib_df = pd.DataFrame({
+    "Variable": variables,
+    "PC1 (%)": contrib_PC1.values,
+    "PC2 (%)": contrib_PC2.values,
+    "Weighted combined (%)": combined_variables.values
+})
+
+
+# ============================================================
+# 6. INDIVIDUAL CONTRIBUTIONS
+# ============================================================
+
+individual_pc1 = (
+    100 * coord["PC1"]**2
+    / np.sum(coord["PC1"]**2)
+)
+
+individual_pc2 = (
+    100 * coord["PC2"]**2
+    / np.sum(coord["PC2"]**2)
+)
+
+combined_individuals = (
+    individual_pc1 * weight_pc1
+    + individual_pc2 * weight_pc2
+)
+
+ind_contrib_df = pd.DataFrame({
+    "Individual": df.index,
+    "Species": species.values,
+    "PC1 (%)": individual_pc1.values,
+    "PC2 (%)": individual_pc2.values,
+    "Weighted combined (%)": combined_individuals.values
+})
+
+
+# ============================================================
+# 7. VISUAL SETTINGS
+# ============================================================
+
+plt.rcParams.update({
+    "font.family": "DejaVu Sans",
+    "font.size": 10,
+    "axes.labelsize": 11,
+    "axes.titlesize": 12,
+    "xtick.labelsize": 9,
+    "ytick.labelsize": 9,
+    "axes.grid": False,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "pdf.fonttype": 42,
+    "ps.fonttype": 42
+})
+
+palette = {
+    "Triplaris cumingiana": "#247C9B",
+    "Cordia alliodora": "#C58A45",
+    "Maclura tinctoria": "#438E73",
+    "Platymiscium pinnatum": "#C75259"
+}
+
+italic_labels = {
+    sp: r"$\it{" + sp.replace(" ", r"\ ") + "}$"
+    for sp in palette
+}
+
+short_labels = {
+    "Germination": "Germination",
+    "Mean germination time": "Mean germination time",
+    "Germination rate": "Germination rate",
+    "Synchrony (Z)": "Synchrony (Z)",
+    "Time to first germination": "First germination",
+    "Time to last germination": "Last germination",
+    "T50": r"$T_{50}$",
+    "Seed viability": "Viability"
+}
+
+pc1_color = "#B8860B"
+pc2_color = "#E8D78B"
+combined_color = "#5B4B1A"
+arrow_color = "#642B35"
+
+
+# ============================================================
+# 8. FUNCTION: DESCRIPTIVE DISPERSION ELLIPSES
+# ============================================================
+
+def add_dispersion_ellipse(ax, x, y, color, n_std=1.0):
+
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+
+    if len(x) < 3:
+        return
+
+    covariance = np.cov(np.vstack([x, y]))
+
+    eigenvalues, eigenvectors = np.linalg.eigh(
+        covariance
+    )
+
+    order = np.argsort(eigenvalues)[::-1]
+
+    eigenvalues = np.maximum(
+        eigenvalues[order], 0
+    )
+
+    eigenvectors = eigenvectors[:, order]
+
+    angle = np.degrees(
+        np.arctan2(
+            eigenvectors[1, 0],
+            eigenvectors[0, 0]
+        )
+    )
+
+    width, height = (
+        2 * n_std * np.sqrt(eigenvalues)
+    )
+
+    ellipse = Ellipse(
+        xy=(np.mean(x), np.mean(y)),
+        width=width,
+        height=height,
+        angle=angle,
+        facecolor=color,
+        edgecolor=color,
+        alpha=0.12,
+        linewidth=1.2,
+        zorder=1
+    )
+
+    ax.add_patch(ellipse)
+
+
+# ============================================================
+# 9. CREATE MULTIPANEL FIGURE
+# COMPACT HORIZONTAL LAYOUT
+# ============================================================
+
+fig = plt.figure(figsize=(15.5, 8.5))
+
+# The following coordinates determine each panel position.
+# [left, bottom, width, height]
+#
+# Panels B and C are moved closer to panel A.
+# Their labels still have space on the left.
+
+ax1 = fig.add_axes([
+    0.065, 0.17, 0.48, 0.77
+])
+
+ax2 = fig.add_axes([
+    0.675, 0.585, 0.295, 0.355
+])
+
+ax3 = fig.add_axes([
+    0.675, 0.170, 0.295, 0.355
+])
+
+# Clean axes
+for ax in [ax1, ax2, ax3]:
+
+    ax.grid(False)
+    ax.set_facecolor("white")
+
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+
+    ax.spines["left"].set_linewidth(0.8)
+    ax.spines["bottom"].set_linewidth(0.8)
+
+    ax.tick_params(
+        axis="both",
+        labelsize=9,
+        width=0.8
+    )
+
+
+# ============================================================
+# 10. PANEL A: PCA BIPLOT
+# ============================================================
+
+for sp, color in palette.items():
+
+    subset = coord[
+        coord["Species"] == sp
+    ]
+
+    ax1.scatter(
+        subset["PC1"],
+        subset["PC2"],
+        s=62,
+        color=color,
+        edgecolors="white",
+        linewidths=0.7,
+        label=italic_labels[sp],
+        zorder=4
+    )
+
+    add_dispersion_ellipse(
+        ax1,
+        subset["PC1"].values,
+        subset["PC2"].values,
+        color
+    )
+
+
+# ------------------------------------------------------------
+# 10.1 VARIABLE ARROWS
+# ------------------------------------------------------------
+
+arrow_scale = 2.4
+
+arrow_endpoints = {
+    var: (
+        components.loc["PC1", var] * arrow_scale,
+        components.loc["PC2", var] * arrow_scale
+    )
+    for var in variables
+}
+
+# Include arrow endpoints in axis limits
+all_x = np.concatenate([
+    coord["PC1"].to_numpy(),
+    np.array([
+        p[0] for p in arrow_endpoints.values()
+    ])
+])
+
+all_y = np.concatenate([
+    coord["PC2"].to_numpy(),
+    np.array([
+        p[1] for p in arrow_endpoints.values()
+    ])
+])
+
+x_padding = max(0.7, np.ptp(all_x) * 0.18)
+y_padding = max(0.7, np.ptp(all_y) * 0.18)
+
+ax1.set_xlim(
+    all_x.min() - x_padding,
+    all_x.max() + x_padding
+)
+
+ax1.set_ylim(
+    all_y.min() - y_padding,
+    all_y.max() + y_padding
+)
+
+
+# ------------------------------------------------------------
+# 10.2 SEPARATE VARIABLE LABELS
+# ------------------------------------------------------------
+
+label_offsets = {
+    "Germination": (-26, -24),
+    "Germination rate": (-26, 26),
+    "Mean germination time": (16, -23),
+    "Synchrony (Z)": (18, 13),
+    "Time to first germination": (16, -10),
+    "Time to last germination": (15, 22),
+    "T50": (13, -34),
+    "Seed viability": (12, 15)
+}
+
+for variable, (x_end, y_end) in arrow_endpoints.items():
+
+    # Arrow
+    ax1.annotate(
+        "",
+        xy=(x_end, y_end),
+        xytext=(0, 0),
+        arrowprops=dict(
+            arrowstyle="-|>",
+            color=arrow_color,
+            linewidth=1.8,
+            mutation_scale=13
+        ),
+        zorder=6
+    )
+
+    # Label
+    dx, dy = label_offsets[variable]
+
+    ax1.annotate(
+        short_labels[variable],
+        xy=(x_end, y_end),
+        xytext=(dx, dy),
+        textcoords="offset points",
+        ha="right" if dx < 0 else "left",
+        va="bottom" if dy >= 0 else "top",
+        fontsize=8.5,
+        color=arrow_color,
+        annotation_clip=False,
+        zorder=7
+    )
+
+
+# ------------------------------------------------------------
+# 10.3 INDIVIDUAL LABELS
+# ------------------------------------------------------------
+
+distance_from_origin = np.sqrt(
+    coord["PC1"]**2
+    + coord["PC2"]**2
+)
+
+selected_individuals = set(
+    distance_from_origin.nlargest(10).index
+)
+
+selected_individuals.update([
+    "PLI3", "PLI4", "PLI14"
+])
+
+for individual in df.index:
+
+    if individual not in selected_individuals:
+        continue
+
+    ax1.annotate(
+        individual,
+        xy=(
+            coord.loc[individual, "PC1"],
+            coord.loc[individual, "PC2"]
+        ),
+        xytext=(5, 5),
+        textcoords="offset points",
+        fontsize=8,
+        color="#333333",
+        zorder=8
+    )
+
+
+# ------------------------------------------------------------
+# 10.4 AXES AND SPECIES LEGEND
+# ------------------------------------------------------------
+
+ax1.set_xlabel(
+    f"PC1 ({pc1_var:.2f}%)"
+)
+
+ax1.set_ylabel(
+    f"PC2 ({pc2_var:.2f}%)"
+)
+
+ax1.set_title(
+    "A",
+    loc="left",
+    fontsize=16,
+    fontweight="bold"
+)
+
+ax1.legend(
+    loc="upper center",
+    bbox_to_anchor=(0.5, -0.095),
+    ncol=2,
+    frameon=False,
+    fontsize=9,
+    columnspacing=1.2,
+    handletextpad=0.4
+)
+
+
+# ============================================================
+# 11. PANEL B: VARIABLE CONTRIBUTIONS
+# ============================================================
+
+var_plot = var_contrib_df.sort_values(
+    "Weighted combined (%)",
+    ascending=True
+)
+
+y = np.arange(len(var_plot))
+bar_h = 0.28
+
+ax2.barh(
+    y - bar_h / 2,
+    var_plot["PC1 (%)"],
+    height=bar_h,
+    color=pc1_color,
+    label="PC1"
+)
+
+ax2.barh(
+    y + bar_h / 2,
+    var_plot["PC2 (%)"],
+    height=bar_h,
+    color=pc2_color,
+    label="PC2"
+)
+
+ax2.scatter(
+    var_plot["Weighted combined (%)"],
+    y,
+    marker="D",
+    s=42,
+    color=combined_color,
+    label="Weighted combined",
+    zorder=5
+)
+
+ax2.set_yticks(y)
+
+ax2.set_yticklabels([
+    short_labels[v]
+    for v in var_plot["Variable"]
+])
+
+ax2.set_xlabel("Contribution (%)")
+ax2.set_ylabel("")
+
+ax2.set_title(
+    "B",
+    loc="left",
+    fontsize=16,
+    fontweight="bold"
+)
+
+ax2.set_xlim(
+    0,
+    var_plot[[
+        "PC1 (%)",
+        "PC2 (%)",
+        "Weighted combined (%)"
+    ]].to_numpy().max() * 1.15
+)
+
+ax2.legend(
+    loc="upper center",
+    bbox_to_anchor=(0.5, -0.21),
+    ncol=3,
+    frameon=False,
+    fontsize=8,
+    columnspacing=0.8,
+    handletextpad=0.3
+)
+
+
+# ============================================================
+# 12. PANEL C: INDIVIDUAL CONTRIBUTIONS
+# ============================================================
+
+top_ind = (
+    ind_contrib_df
+    .nlargest(10, "Weighted combined (%)")
+    .sort_values("Weighted combined (%)")
+)
+
+y2 = np.arange(len(top_ind))
+
+ax3.barh(
+    y2 - bar_h / 2,
+    top_ind["PC1 (%)"],
+    height=bar_h,
+    color=pc1_color,
+    label="PC1"
+)
+
+ax3.barh(
+    y2 + bar_h / 2,
+    top_ind["PC2 (%)"],
+    height=bar_h,
+    color=pc2_color,
+    label="PC2"
+)
+
+ax3.scatter(
+    top_ind["Weighted combined (%)"],
+    y2,
+    marker="D",
+    s=42,
+    color=combined_color,
+    label="Weighted combined",
+    zorder=5
+)
+
+ax3.set_yticks(y2)
+ax3.set_yticklabels(top_ind["Individual"])
+
+ax3.set_xlabel("Contribution (%)")
+ax3.set_ylabel("")
+
+ax3.set_title(
+    "C",
+    loc="left",
+    fontsize=16,
+    fontweight="bold"
+)
+
+ax3.set_xlim(
+    0,
+    top_ind[[
+        "PC1 (%)",
+        "PC2 (%)",
+        "Weighted combined (%)"
+    ]].to_numpy().max() * 1.15
+)
+
+ax3.legend(
+    loc="upper center",
+    bbox_to_anchor=(0.5, -0.21),
+    ncol=3,
+    frameon=False,
+    fontsize=8,
+    columnspacing=0.8,
+    handletextpad=0.3
+)
+
+
+# ============================================================
+# 13. SAVE FIGURES
+# ============================================================
+
+output_dir = Path("PCA_physiological_updated")
+output_dir.mkdir(exist_ok=True)
+
+fig.savefig(
+    output_dir / "PCA_physiological_compact.png",
+    dpi=300,
+    bbox_inches="tight",
+    facecolor="white"
+)
+
+fig.savefig(
+    output_dir / "PCA_physiological_compact.tiff",
+    dpi=600,
+    bbox_inches="tight",
+    facecolor="white"
+)
+
+fig.savefig(
+    output_dir / "PCA_physiological_compact.pdf",
+    bbox_inches="tight",
+    facecolor="white"
+)
+
+plt.show()
+
+
+# ============================================================
+# 14. EXPORT TABLES
+# ============================================================
+
+var_contrib_df.to_csv(
+    output_dir / "Variable_contributions.csv",
+    index=False
+)
+
+ind_contrib_df.to_csv(
+    output_dir / "Individual_contributions.csv",
+    index=False
+)
+
+coord.to_csv(
+    output_dir / "PCA_scores.csv"
+)
+
+df.to_csv(
+    output_dir / "Physiological_data.csv"
+)
+
+
+# ============================================================
+# 15. PRINT RESULTS
+# ============================================================
+
+print("\n" + "=" * 60)
+print("PCA OF PHYSIOLOGICAL SEED TRAITS")
+print("=" * 60)
+
+print(f"PC1: {pc1_var:.2f}%")
+print(f"PC2: {pc2_var:.2f}%")
+print(f"Cumulative PC1 + PC2: {cumulative_var:.2f}%")
+
+print("\nVARIABLE CONTRIBUTIONS")
+print("-" * 60)
+
+print(
+    var_contrib_df
+    .round(2)
+    .to_string(index=False)
+)
+
+print("\nINDIVIDUAL CONTRIBUTIONS")
+print("-" * 60)
+
+print(
+    ind_contrib_df
+    .sort_values(
+        "Weighted combined (%)",
+        ascending=False
+    )
+    .round(2)
+    .to_string(index=False)
+)
+
+print("\nFiles saved in:", output_dir.resolve())
+print("Analysis completed successfully.")
+
+
+# ============================================================
+# 16. DESCRIPTIVE STATISTICS AND SENSITIVITY ANALYSIS
+# ============================================================
+summary_rows = []
+for sp in palette:
+    group = df.loc[species == sp, variables]
+    for var in variables:
+        x = group[var]
+        mean, sd = x.mean(), x.std(ddof=1)
+        summary_rows.append({"Species": sp, "Variable": var,
+            "N": x.count(), "Mean": mean, "Min": x.min(),
+            "Max": x.max(), "SD": sd,
+            "CV (%)": 100 * sd / mean if mean != 0 else np.nan})
+summary = pd.DataFrame(summary_rows)
+summary.to_csv(output_dir / "Descriptive_statistics.csv", index=False)
+variance = pd.DataFrame({"Component": components.index,
+    "Eigenvalue": pca.explained_variance_,
+    "Explained variance (%)": explained_var,
+    "Cumulative variance (%)": np.cumsum(explained_var)})
+variance.to_csv(output_dir / "Explained_variance.csv", index=False)
+components.to_csv(output_dir / "PCA_components.csv")
+# Sensitivity: PLI3 T50 and Z may be undefined, not true zeros.
+# Complete-case analysis removes PLI3 without imputing a value.
+sensitivity_data = df.drop(index="PLI3")
+sensitivity_pca = PCA().fit(StandardScaler().fit_transform(sensitivity_data[variables]))
+sensitivity_var = sensitivity_pca.explained_variance_ratio_ * 100
+comparison = pd.DataFrame({"Analysis": ["As supplied (33 genotypes)", "Without PLI3 (32 genotypes)"],
+    "PC1 (%)": [pc1_var, sensitivity_var[0]],
+    "PC2 (%)": [pc2_var, sensitivity_var[1]],
+    "PC1 + PC2 (%)": [cumulative_var, sensitivity_var[:2].sum()]})
+comparison.to_csv(output_dir / "Sensitivity_analysis.csv", index=False)
+print("\nSENSITIVITY ANALYSIS")
+print(comparison.round(2).to_string(index=False))
+
+
+4. SEEDLING SEED TRAITS
 \
 # ============================================================\
 # 1. LIBRARIES\
